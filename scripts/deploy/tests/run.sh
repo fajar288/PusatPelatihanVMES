@@ -122,4 +122,19 @@ sleep 1; bash "$DEPLOY/release-backend.sh" "$(backend_artifact v2.1.0)" >/dev/nu
 bash "$DEPLOY/rollback.sh" backend >/dev/null
 assert '[[ "$(cat "$B/current/.ppti-release")" == "v2.0.0" ]]' "rollback tanpa symlink"
 
+echo "Split public_html + CLEAN_INCOMING"
+export PPTI_BASE="$WORK/server4/ppti" PPTI_NO_SYMLINK=0 KEEP_RELEASES=1
+B="$PPTI_BASE/backend"
+PUB="$WORK/server4/public_html/api"
+mkdir -p "$B/shared" "$PUB/.well-known/acme-challenge"
+echo "APP_KEY=base64:uji" >"$B/shared/.env"
+echo "autossl" >"$PUB/.well-known/acme-challenge/tok"
+echo "lama" >"$PUB/stale.txt"
+A3="$(backend_artifact v3.0.0)"
+PUBLIC_API_DIR="$PUB" CLEAN_INCOMING=1 bash "$DEPLOY/release-backend.sh" "$A3" >/dev/null
+assert '[[ -f "$PUB/index.php" && ! -e "$PUB/stale.txt" ]]' "berkas publik disinkronkan ke PUBLIC_API_DIR"
+assert '[[ -f "$PUB/.well-known/acme-challenge/tok" ]]' ".well-known AutoSSL dipertahankan"
+assert '[[ -L "$PUB/storage" && "$(readlink "$PUB/storage")" == "$B/shared/storage/app/public" ]]' "storage PUBLIC_API_DIR ditautkan ke shared"
+assert '[[ ! -f "$A3" ]]' "artefak sumber dihapus saat CLEAN_INCOMING=1"
+
 echo "Semua $PASS pemeriksaan lulus."

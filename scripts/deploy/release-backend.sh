@@ -98,5 +98,25 @@ artisan queue:restart || true
 artisan up
 DONE=1
 
+# Mode split public_html (cPanel yang mengunci document root subdomain ke ~/public_html/<folder>):
+# set PUBLIC_API_DIR="$HOME/public_html/api" untuk menyalin isi public/ dan menautkan storage.
+PUBLIC_API_DIR="${PUBLIC_API_DIR:-}"
+if [[ -n "$PUBLIC_API_DIR" ]]; then
+  log "sinkronkan berkas publik ke $PUBLIC_API_DIR"
+  mkdir -p "$PUBLIC_API_DIR"
+  find "$PUBLIC_API_DIR" -mindepth 1 -maxdepth 1 ! -name '.well-known' -exec rm -rf {} +
+  cp -a "$CURRENT/public/." "$PUBLIC_API_DIR/"
+  rm -rf "$PUBLIC_API_DIR/storage"
+  if [[ "$NO_SYMLINK" != "1" ]]; then
+    ln -sfn "$SHARED/storage/app/public" "$PUBLIC_API_DIR/storage"
+  else
+    log "peringatan: PPTI_NO_SYMLINK=1, buat Alias /storage atau pakai FILESYSTEM_DISK=s3"
+  fi
+fi
+
 prune_releases "$APP_DIR"
+if [[ "${CLEAN_INCOMING:-0}" == "1" ]]; then
+  log "hapus artefak $ARTIFACT (CLEAN_INCOMING=1)"
+  rm -f "$ARTIFACT"
+fi
 log "backend $VERSION aktif. Cek: curl -fsS https://<domain-api>/api/v1/health/ready"
