@@ -54,9 +54,35 @@ Jika email transaksional memakai SMTP cPanel:
 2. Buat `noreply@pusatpelatihan.id` dan catat sandinya (host SMTP: `mail.pusatpelatihan.id`, port `465`, `MAIL_SCHEME=smtps`).
 
 ### 1.5 SSL Subdomain (`SSL/TLS Status`)
-1. Pastikan DNS `api.pusatpelatihan.id` (A record) di **Zone Editor** mengarah ke IP cPanel.
-2. Buka **SSL/TLS Status** -> jalankan **Run AutoSSL** dan pastikan `api.pusatpelatihan.id` berstatus hijau/valid.
-3. Di menu **Domains**, aktifkan **Force HTTPS Redirect** untuk `api.pusatpelatihan.id`.
+Agar `https://api.pusatpelatihan.id` memiliki sertifikat SSL valid (tidak *Self-signed* / tidak *Not Secure*):
+
+#### Langkah A: Cek di mana DNS domain `pusatpelatihan.id` dikelola
+Jika di **SSL/TLS Status** muncul galat merah bertuliskan:
+`"... is unmanaged. Verify registration and authoritative nameserver configuration for this domain"`,
+artinya **server cPanel belum melihat DNS `api.pusatpelatihan.id` mengarah ke server cPanel ini** (paling sering karena *Nameserver* domain `pusatpelatihan.id` masih dikelola di luar cPanel, misalnya Cloudflare atau DNS Registrar, atau record DNS baru saja dibuat dan belum selesai propagasi).
+
+1. Cek *Nameserver* aktif domain dari terminal komputer Anda:
+   ```bash
+   nslookup -type=NS pusatpelatihan.id
+   ```
+   (atau cek di Clientzone Rumahweb / panel tempat domain dibeli pada menu *Nameservers*).
+2. Catat IP server cPanel Anda: buka halaman utama **Tools** cPanel -> panel kanan **General Information** -> lihat baris **Shared IP Address**.
+3. Sesuaikan A record `api` berdasarkan lokasi Nameserver pada langkah 1:
+   - **Bila Nameserver mengarah ke cPanel/Rumahweb** (mis. `ns*.rumahweb.com` / `iix*`):
+     Buka cPanel -> **Zone Editor** -> klik **Manage** pada `pusatpelatihan.id` -> cari record `api.pusatpelatihan.id.`. Jika belum ada atau IP-nya berbeda, tambahkan/ubah **A record** `api.pusatpelatihan.id.` mengarah ke **Shared IP Address** cPanel.
+   - **Bila Nameserver mengarah ke luar cPanel** (mis. **Cloudflare**, DNS Registrar, atau hosting lain):
+     Perubahan di Zone Editor cPanel **tidak akan terbaca internet**. Login ke panel DNS eksternal tersebut -> buat **A record**:
+     - **Name / Host**: `api`
+     - **Type**: `A`
+     - **Value / Target**: `<Shared IP Address cPanel>`
+     - *(Khusus Cloudflare)*: set proxy ke **DNS Only (awan abu-abu)** terlebih dahulu agar AutoSSL cPanel bisa memverifikasi server secara langsung. Setelah sertifikat cPanel hijau, awan oranye boleh dinyalakan kembali dengan mode SSL Cloudflare = **Full (Strict)**.
+
+#### Langkah B: Terbitkan Sertifikat AutoSSL di cPanel
+1. Tunggu propagasi DNS (cek dari komputer Anda dengan `nslookup api.pusatpelatihan.id`; hasilnya harus sudah mengembalikan **Shared IP Address** cPanel).
+2. Buka cPanel -> **SSL/TLS Status**.
+3. Centang baris **`api.pusatpelatihan.id`**, lalu klik **Run AutoSSL** di bagian atas halaman dan tunggu beberapa menit hingga ikon gembok berubah menjadi **hijau** (*AutoSSL Domain Validated*).
+4. Untuk baris **`www.api.pusatpelatihan.id`**: alamat ini tidak dipakai oleh aplikasi. Anda bisa mengabaikannya atau klik **Exclude "www.api.pusatpelatihan.id" from AutoSSL** agar AutoSSL tidak gagal saat mengecek `www.api`.
+5. Setelah `api.pusatpelatihan.id` hijau, buka menu **Domains** -> aktifkan saklar **Force HTTPS Redirect** pada baris `api.pusatpelatihan.id`.
 
 ---
 
@@ -84,14 +110,23 @@ Jalankan di terminal komputer Anda (atau PHP lokal) untuk menghasilkan kunci uni
 Simpan ketiganya karena `REVALIDATE_SECRET` dan `API_PROXY_SECRET` harus **sama persis** di cPanel dan Vercel.
 
 ### 3.2 Unggah Berkas via `File Manager`
-1. Buka **File Manager** -> pastikan Anda berada di home directory (`/home/pusw6663`, **di luar** `public_html`).
-2. Buat struktur folder:
-   - `/home/pusw6663/ppti/incoming`
-   - `/home/pusw6663/ppti/scripts/deploy`
-   - `/home/pusw6663/ppti/backend/shared`
-3. Unggah isi folder `scripts/deploy/` dari repositori (`lib.sh`, `release-backend.sh`) ke `/home/pusw6663/ppti/scripts/deploy/`.
-4. Unggah `ppti-backend-v1.0.0.tar.gz` ke `/home/pusw6663/ppti/incoming/`.
-5. Di `/home/pusw6663/ppti/backend/shared/`, buat file baru bernama **`.env`** (izin file `0600`), salin isi `backend/.env.production.example`, dan sesuaikan baris pentingnya:
+1. Di halaman utama cPanel, buka **File Manager** (bisa dicari lewat kotak *Search Tools (/)*).
+2. **Pastikan Anda berada di `/home/pusw6663` (di luar `public_html`)**:
+   - Lihat kolom path di atas panel kiri File Manager atau klik tombol **Home** (ikon rumah) di toolbar atas hingga alamatnya bertuliskan `/home/pusw6663`.
+   - Di dalam daftar kanan akan terlihat folder `public_html`, `mail`, `tmp`, dll. Folder `ppti` dibuat **sejajar** dengan `public_html` (`/home/pusw6663/ppti`), **bukan** di dalam `public_html`.
+3. **Tampilkan file tersembunyi (wajib agar `.env` terlihat)**:
+   - Klik tombol **Settings** di pojok kanan atas File Manager -> centang **Show Hidden Files (dotfiles)** -> klik **Save**.
+4. Buat struktur folder dengan tombol **`+ Folder`** di toolbar kiri atas:
+   - Di `/home/pusw6663`, klik `+ Folder` -> isi `ppti`.
+   - Buka folder `ppti`, buat folder `incoming`, `scripts`, dan `backend`.
+   - Buka `scripts`, buat folder `deploy` -> sehingga menjadi `/home/pusw6663/ppti/scripts/deploy`.
+   - Buka `backend`, buat folder `shared` -> sehingga menjadi `/home/pusw6663/ppti/backend/shared`.
+5. Unggah berkas memakai tombol **Upload** di toolbar atas:
+   - Masuk ke `/home/pusw6663/ppti/scripts/deploy` -> klik **Upload** -> pilih `lib.sh` dan `release-backend.sh` dari komputer Anda (`scripts/deploy/`).
+   - Masuk ke `/home/pusw6663/ppti/incoming` -> klik **Upload** -> pilih `ppti-backend-v1.0.0.tar.gz`.
+6. Masuk ke `/home/pusw6663/ppti/backend/shared` -> klik **`+ File`** -> beri nama `.env` -> **Create New File**.
+   - Klik kanan `.env` -> **Change Permissions** -> sisakan centang **User: Read & Write** saja (pastikan angkanya **`600`**) -> **Change Permissions**.
+   - Klik kanan `.env` -> **Edit**, lalu salin isi `backend/.env.production.example` dan sesuaikan baris pentingnya:
 
 ```dotenv
 APP_NAME="PPTI VMES ITMS"
@@ -213,9 +248,9 @@ Setelah 2 menit, cek `https://api.pusatpelatihan.id/api/v1/health/ready` -> `"da
 ### 4.2 Hubungkan Custom Domain (`pusatpelatihan.id`)
 1. Di dashboard Vercel proyek Anda: **Settings > Domains** -> tambahkan `pusatpelatihan.id` dan `www.pusatpelatihan.id`.
 2. Vercel akan menampilkan record DNS yang perlu dipasang (biasanya **A record** `@` ke `76.76.21.21` atau IP khusus dari dashboard Vercel, dan **CNAME** `www` ke `cname.vercel-dns.com` atau target CNAME yang ditampilkan Vercel).
-3. Buka cPanel -> **Zone Editor** -> kelola `pusatpelatihan.id`:
-   - Ubah **A record** `pusatpelatihan.id.` ke IP yang diberikan Vercel.
-   - Ubah **CNAME** `www.pusatpelatihan.id.` ke target dari Vercel.
+3. Buka panel DNS aktif tempat Nameserver `pusatpelatihan.id` dikelola (cPanel **Zone Editor** bila memakai Nameserver Rumahweb, atau dashboard Cloudflare/Registrar bila memakai Nameserver eksternal):
+   - Ubah **A record** `pusatpelatihan.id.` (atau `@`) ke IP yang diberikan Vercel.
+   - Ubah **CNAME** `www.pusatpelatihan.id.` (atau `www`) ke target dari Vercel.
    - **JANGAN ubah** A record `api.pusatpelatihan.id.` (harus tetap mengarah ke IP server cPanel Rumahweb!).
    - **JANGAN hapus** record **MX**, `mail`, `webmail`, SPF/DKIM/DMARC agar email `@pusatpelatihan.id` tetap berfungsi di cPanel.
 4. Tunggu propagasi DNS lalu pastikan status domain di Vercel menjadi **Valid Configuration** (HTTPS aktif otomatis).
